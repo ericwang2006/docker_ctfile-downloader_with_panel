@@ -76,14 +76,12 @@ RUN wget -O ./shttpd-1.42.tar.gz https://github.com/ericwang2006/shttpd/archive/
 # ========== 第三阶段：运行阶段 ==========
 FROM ${NODE_IMAGE}
 
-# 安装依赖（Alpine 用 apk，ppc64le 的 Debian 用 apt）
-RUN if command -v apk >/dev/null 2>&1; then \
-      apk add --no-cache ca-certificates; \
-    elif command -v apt-get >/dev/null 2>&1; then \
-      apt-get update && \
-      apt-get install -y --no-install-recommends ca-certificates && \
-      rm -rf /var/lib/apt/lists/*; \
-    fi
+# 安装 CA 根证书：直接从构建阶段拷贝证书包，不在最终阶段用 apk/apt 安装。
+# 原因：ppc64le 运行时是 Debian，apt-get 在 QEMU 模拟的 ppc64le 下会因 qemu 默认
+# CPU 型号的指令兼容问题直接 SIGILL 崩溃（实测 apt-get update 退出码 132，
+# QEMU_CPU=power8 时才正常），导致 linux/ppc64le 平台构建失败。
+# 证书包是与架构无关的文本文件，拷贝即可，且不依赖最终阶段的网络与模拟执行。
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 # 从 go-builder 阶段复制 go-supervisor 二进制文件
 COPY --from=go-builder /out/supervisord /usr/bin/supervisord
